@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>卡牌设计器 (make_card)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+    }
+    .page {
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .left, .right {
+      padding: 12px 16px;
+      overflow-y: auto;
+    }
+    .left {
+      width: 320px;
+      background: #020617;
+      border-right: 1px solid #1f2937;
+    }
+    .right {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    h1 {
+      font-size: 18px;
+      margin: 0 0 8px;
+    }
+    h2 {
+      font-size: 14px;
+      margin: 16px 0 4px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      margin: 4px 0;
+    }
+    input[type="text"], select, input[type="number"] {
+      width: 100%;
+      padding: 4px 6px;
+      border-radius: 4px;
+      border: 1px solid #4b5563;
+      background: #020617;
+      color: #e5e7eb;
+      font-size: 12px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 60px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      border: 1px solid #4b5563;
+      background: #020617;
+      color: #e5e7eb;
+      font-size: 12px;
+    }
+    button {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #4b5563;
+      background: #111827;
+      color: #e5e7eb;
+      font-size: 12px;
+      cursor: pointer;
+      margin-right: 4px;
+      margin-top: 4px;
+    }
+    button.primary {
+      border-color: #6366f1;
+      background: linear-gradient(135deg, #6366f1, #22d3ee);
+      color: #0b1120;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .section {
+      border-radius: 8px;
+      border: 1px solid #1f2937;
+      padding: 8px;
+      margin-bottom: 8px;
+      background: #020617;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .row > * {
+      flex: 1;
+    }
+    .canvas-wrap {
+      position: relative;
+      border-radius: 12px;
+      border: 1px solid #1f2937;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.7);
+      background: #020617;
+    }
+    canvas {
+      display: block;
+      background: #0b1120;
+    }
+    .hint {
+      font-size: 11px;
+      color: #9ca3af;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="left">
+      <h1>卡牌设计器</h1>
+      <div class="hint">
+        - 左侧：素材、文字、模板与导出设置<br/>
+        - 右侧：实时预览与拖拽调整（点击选择图层）
+      </div>
+
+      <div class="section">
+        <h2>画布设置</h2>
+        <div class="row">
+          <label>
+            宽 (px)
+            <input id="canvasWidth" type="number" min="200" max="1200" value="600">
+          </label>
+          <label>
+            高 (px)
+            <input id="canvasHeight" type="number" min="200" max="1600" value="900">
+          </label>
+        </div>
+        <button id="applyCanvasSize">应用尺寸</button>
+      </div>
+
+      <div class="section">
+        <h2>添加 UI 图片</h2>
+        <label>从本地选择图片 (可多选)</label>
+        <input id="fileInput" type="file" multiple accept="image/*">
+        <div class="hint">你也可以把 UI 素材放在项目的 <code>make_card/ui</code> 文件夹中，只是这里无法自动列出，需要手动选择。</div>
+      </div>
+
+      <div class="section">
+        <h2>当前图层属性</h2>
+        <div class="hint">在右侧画布中点击某个元素以选中，然后在这里精调数值或删除图层。</div>
+        <label>
+          选中图层 ID
+          <input id="layerId" type="text" readonly>
+        </label>
+        <div class="row">
+          <label>
+            X
+            <input id="layerX" type="number" step="1">
+          </label>
+          <label>
+            Y
+            <input id="layerY" type="number" step="1">
+          </label>
+        </div>
+        <div class="row">
+          <label>
+            缩放
+            <input id="layerScale" type="number" min="0.1" max="5" step="0.1">
+          </label>
+          <label>
+            图层顺序 (z)
+            <input id="layerZ" type="number" step="1">
+          </label>
+        </div>
+        <button id="bringToFront">置顶</button>
+        <button id="sendToBack">置底</button>
+        <button id="deleteLayer">删除当前图层</button>
+      </div>
+
+      <div class="section">
+        <h2>添加文字</h2>
+        <label>
+          文本内容
+          <textarea id="textContent"></textarea>
+        </label>
+        <div class="row">
+          <label>
+            字号
+            <input id="textSize" type="number" min="8" max="72" value="20">
+          </label>
+          <label>
+            字体
+            <select id="textFont">
+              <option value="system-ui">系统默认</option>
+              <option value="serif">衬线 Serif</option>
+              <option value="monospace">等宽 Monospace</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>
+            最大宽度 (换行)
+            <input id="textMaxWidth" type="number" min="50" max="600" value="260">
+          </label>
+          <label>
+            颜色
+            <input id="textColor" type="text" value="#ffffff">
+          </label>
+        </div>
+        <button id="addText" class="primary">在中心添加文字图层</button>
+      </div>
+
+      <div class="section">
+        <h2>模板管理</h2>
+        <label>
+          模板名称
+          <input id="templateName" type="text" placeholder="例如：基础攻击卡UI">
+        </label>
+        <button id="saveTemplate">保存当前为模板</button>
+        <label>
+          已有模板
+          <select id="templateSelect"></select>
+        </label>
+        <button id="loadTemplate">加载选中模板</button>
+        <button id="deleteTemplate">删除模板</button>
+        <div class="hint">模板会保存在浏览器本地（localStorage），便于反复调用相同布局。</div>
+      </div>
+
+      <div class="section">
+        <h2>导出</h2>
+        <div class="row">
+          <button id="exportPng" class="primary">导出 PNG</button>
+          <button id="exportJpg">导出 JPG</button>
+        </div>
+        <div class="hint">导出时会按当前画布尺寸与图层效果生成图片文件。</div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="canvas-wrap">
+        <canvas id="cardCanvas" width="600" height="900"></canvas>
+      </div>
+      <div class="hint">
+        提示：在画布上拖动可以移动图片/文字，先点击以选中图层，再拖拽或在左侧精调数值。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 简单的图层模型
+    const canvas = document.getElementById("cardCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const state = {
+      layers: [], // {id, type:'image'|'text', x,y, scale, z, image?, text?, fontSize?, fontFamily?, color?, maxWidth?}
+      nextId: 1,
+      selectedId: null,
+      dragging: false,
+      dragOffsetX: 0,
+      dragOffsetY: 0,
+    };
+
+    // 工具函数
+    function redraw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const layers = [...state.layers].sort((a, b) => (a.z || 0) - (b.z || 0));
+      for (const layer of layers) {
+        if (layer.type === "image" && layer.image) {
+          const img = layer.image;
+          const w = img.width * layer.scale;
+          const h = img.height * layer.scale;
+          ctx.drawImage(img, layer.x - w / 2, layer.y - h / 2, w, h);
+        } else if (layer.type === "text") {
+          drawTextLayer(layer);
+        }
+      }
+      updateLayerControls();
+    }
+
+    function drawTextLayer(layer) {
+      const { text, x, y, fontSize, fontFamily, color, maxWidth } = layer;
+      ctx.save();
+      ctx.fillStyle = color || "#ffffff";
+      ctx.font = `${fontSize || 20}px ${fontFamily || "system-ui"}`;
+      ctx.textBaseline = "top";
+      const lines = wrapText(ctx, text || "", maxWidth || 260);
+      let offsetY = y;
+      for (const line of lines) {
+        const metrics = ctx.measureText(line);
+        const lineWidth = metrics.width;
+        ctx.fillText(line, x - lineWidth / 2, offsetY);
+        offsetY += fontSize * 1.3;
+      }
+      ctx.restore();
+    }
+
+    function wrapText(ctx, text, maxWidth) {
+      const words = text.split(/(\s+)/); // 保留空白
+      const lines = [];
+      let current = "";
+      for (const w of words) {
+        const test = current + w;
+        const width = ctx.measureText(test).width;
+        if (width > maxWidth && current !== "") {
+          lines.push(current);
+          current = w.trimStart();
+        } else {
+          current = test;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function addImageLayerFromFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const id = "L" + state.nextId++;
+          const layer = {
+            id,
+            type: "image",
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            scale: 1,
+            z: state.layers.length + 1,
+            image: img,
+          };
+          state.layers.push(layer);
+          state.selectedId = id;
+          redraw();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function addTextLayer() {
+      const text = document.getElementById("textContent").value || "示例文本";
+      const fontSize = parseInt(document.getElementById("textSize").value, 10) || 20;
+      const fontFamily = document.getElementById("textFont").value || "system-ui";
+      const maxWidth = parseInt(document.getElementById("textMaxWidth").value, 10) || 260;
+      const color = document.getElementById("textColor").value || "#ffffff";
+
+      const id = "L" + state.nextId++;
+      const layer = {
+        id,
+        type: "text",
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        scale: 1,
+        z: state.layers.length + 1,
+        text,
+        fontSize,
+        fontFamily,
+        maxWidth,
+        color,
+      };
+      state.layers.push(layer);
+      state.selectedId = id;
+      redraw();
+    }
+
+    function findTopLayerAt(x, y) {
+      const layers = [...state.layers].sort((a, b) => (b.z || 0) - (a.z || 0));
+      for (const layer of layers) {
+        if (layer.type === "image" && layer.image) {
+          const img = layer.image;
+          const w = img.width * layer.scale;
+          const h = img.height * layer.scale;
+          const left = layer.x - w / 2;
+          const top = layer.y - h / 2;
+          if (x >= left && x <= left + w && y >= top && y <= top + h) {
+            return layer;
+          }
+        } else if (layer.type === "text") {
+          // 粗略使用 maxWidth 和行数包围盒判断
+          const fh = layer.fontSize || 20;
+          ctx.save();
+          ctx.font = `${fh}px ${layer.fontFamily || "system-ui"}`;
+          const lines = wrapText(ctx, layer.text || "", layer.maxWidth || 260);
+          ctx.restore();
+          const boxWidth = layer.maxWidth || 260;
+          const boxHeight = lines.length * fh * 1.3;
+          const left = layer.x - boxWidth / 2;
+          const top = layer.y;
+          if (x >= left && x <= left + boxWidth && y >= top && y <= top + boxHeight) {
+            return layer;
+          }
+        }
+      }
+      return null;
+    }
+
+    function updateLayerControls() {
+      const idInput = document.getElementById("layerId");
+      const xInput = document.getElementById("layerX");
+      const yInput = document.getElementById("layerY");
+      const scaleInput = document.getElementById("layerScale");
+      const zInput = document.getElementById("layerZ");
+
+      const layer = state.layers.find(l => l.id === state.selectedId);
+      if (!layer) {
+        idInput.value = "";
+        xInput.value = "";
+        yInput.value = "";
+        scaleInput.value = "";
+        zInput.value = "";
+        return;
+      }
+      idInput.value = layer.id;
+      xInput.value = Math.round(layer.x);
+      yInput.value = Math.round(layer.y);
+      scaleInput.value = layer.scale.toFixed(2);
+      zInput.value = layer.z || 0;
+    }
+
+    function selectLayerById(id) {
+      state.selectedId = id;
+      redraw();
+    }
+
+    // 事件绑定
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      const files = Array.from(e.target.files || []);
+      files.forEach(addImageLayerFromFile);
+      e.target.value = "";
+    });
+
+    document.getElementById("addText").addEventListener("click", addTextLayer);
+
+    document.getElementById("layerX").addEventListener("change", (e) => {
+      const layer = state.layers.find(l => l.id === state.selectedId);
+      if (!layer) return;
+      layer.x = parseFloat(e.target.value) || layer.x;
+      redraw();
+    });
+    document.getElementById("layerY").addEventListener("change", (e) => {
+      const layer = state.layers.find(l => l.id === state.selectedId);
+      if (!layer) return;
+      layer.y = parseFloat(e.target.value) || layer.y;
+      redraw();
+    });
+    document.getElementById("layerScale").addEventListener("change", (e) => {
+      const layer = state.layers.find(l => l.id === state.selectedId);
+      if (!layer) return;
+      const v = parseFloat(e.target.value);
+      if (!isNaN(v) && v > 0) {
+        layer.scale = v;
+        redraw();
+      }
+    });
+    document.getElementById("layerZ").addEventListener("change", (e) => {
+      const layer = state.layers.find(l => l.id === state.selectedId);
+      if (!layer) return;
+      layer.z = parseInt(e.target.value, 10) || layer.z;
+      redraw();
+    });
+
+    document.getElementById("bringToFront").addEventListener("click", () => {
+      const layer = state.layers.find(l => l.id === state.selectedId);
+      if (!layer) return;
+      const maxZ = state.layers.reduce((m, l) => Math.max(m, l.z || 0), 0);
+      layer.z = maxZ + 1;
+      redraw();
+    });
+    document.getElementById("sendToBack").addEventListener("click", () => {
+      const layer = state.layers.find(l => l.id === state.selectedId);
+      if (!layer) return;
+      const minZ = state.layers.reduce((m, l) => Math.min(m, l.z || 0), 0);
+      layer.z = minZ - 1;
+      redraw();
+    });
+
+    document.getElementById("deleteLayer").addEventListener("click", () => {
+      if (!state.selectedId) return;
+      state.layers = state.layers.filter(l => l.id !== state.selectedId);
+      state.selectedId = null;
+      redraw();
+    });
+
+    // 画布拖拽
+    canvas.addEventListener("mousedown", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const layer = findTopLayerAt(x, y);
+      if (layer) {
+        state.selectedId = layer.id;
+        state.dragging = true;
+        state.dragOffsetX = x - layer.x;
+        state.dragOffsetY = y - layer.y;
+        redraw();
+      } else {
+        state.selectedId = null;
+        redraw();
+      }
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!state.dragging) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const layer = state.layers.find(l => l.id === state.selectedId);
+      if (!layer) return;
+      layer.x = x - state.dragOffsetX;
+      layer.y = y - state.dragOffsetY;
+      redraw();
+    });
+
+    window.addEventListener("mouseup", () => {
+      state.dragging = false;
+    });
+
+    // 画布尺寸
+    document.getElementById("applyCanvasSize").addEventListener("click", () => {
+      const w = parseInt(document.getElementById("canvasWidth").value, 10) || 600;
+      const h = parseInt(document.getElementById("canvasHeight").value, 10) || 900;
+      canvas.width = w;
+      canvas.height = h;
+      redraw();
+    });
+
+    // 模板管理（localStorage）
+    const TEMPLATE_KEY = "make_card_templates_v1";
+
+    function loadTemplateMap() {
+      try {
+        const raw = localStorage.getItem(TEMPLATE_KEY);
+        if (!raw) return {};
+        return JSON.parse(raw) || {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveTemplateMap(map) {
+      localStorage.setItem(TEMPLATE_KEY, JSON.stringify(map));
+    }
+
+    function refreshTemplateSelect() {
+      const select = document.getElementById("templateSelect");
+      const map = loadTemplateMap();
+      const names = Object.keys(map).sort();
+      select.innerHTML = "";
+      for (const name of names) {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      }
+    }
+
+    document.getElementById("saveTemplate").addEventListener("click", () => {
+      const name = document.getElementById("templateName").value.trim();
+      if (!name) {
+        alert("请先输入模板名称");
+        return;
+      }
+      const map = loadTemplateMap();
+      // 只序列化必要字段
+      map[name] = {
+        canvas: { width: canvas.width, height: canvas.height },
+        layers: state.layers.map(l => ({
+          ...l,
+          image: undefined, // 不能序列化 Image 对象
+          // 对于 image 类型，保留 dataURL
+          src: l.type === "image" && l.image ? l.image.src : undefined,
+        })),
+      };
+      saveTemplateMap(map);
+      refreshTemplateSelect();
+      alert("模板已保存");
+    });
+
+    document.getElementById("loadTemplate").addEventListener("click", () => {
+      const select = document.getElementById("templateSelect");
+      const name = select.value;
+      if (!name) {
+        alert("请先选择模板");
+        return;
+      }
+      const map = loadTemplateMap();
+      const tpl = map[name];
+      if (!tpl) return;
+
+      canvas.width = tpl.canvas.width || 600;
+      canvas.height = tpl.canvas.height || 900;
+
+      state.layers = [];
+      state.selectedId = null;
+
+      let maxId = 0;
+      const pendingImages = [];
+
+      for (const raw of tpl.layers || []) {
+        const id = raw.id || "L" + (++maxId);
+        maxId = Math.max(maxId, parseInt(id.replace(/[^\d]/g, "") || "0", 10));
+        const base = { ...raw, id };
+        if (raw.type === "image" && raw.src) {
+          const img = new Image();
+          img.src = raw.src;
+          base.image = img;
+          pendingImages.push(
+            new Promise((resolve) => {
+              img.onload = resolve;
+              img.onerror = resolve;
+            })
+          );
+        }
+        state.layers.push(base);
+      }
+      state.nextId = maxId + 1;
+
+      Promise.all(pendingImages).then(redraw);
+    });
+
+    document.getElementById("deleteTemplate").addEventListener("click", () => {
+      const select = document.getElementById("templateSelect");
+      const name = select.value;
+      if (!name) {
+        alert("请先选择要删除的模板");
+        return;
+      }
+      const map = loadTemplateMap();
+      delete map[name];
+      saveTemplateMap(map);
+      refreshTemplateSelect();
+    });
+
+    // 导出
+    function downloadDataUrl(dataUrl, filename) {
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    document.getElementById("exportPng").addEventListener("click", () => {
+      const url = canvas.toDataURL("image/png");
+      downloadDataUrl(url, "card.png");
+    });
+
+    document.getElementById("exportJpg").addEventListener("click", () => {
+      const url = canvas.toDataURL("image/jpeg", 0.92);
+      downloadDataUrl(url, "card.jpg");
+    });
+
+    // 初始化
+    refreshTemplateSelect();
+    redraw();
+  </script>
+</body>
+</html>
+
